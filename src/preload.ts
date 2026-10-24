@@ -11,6 +11,8 @@ contextBridge.exposeInMainWorld("electron", {
       ipcRenderer.invoke("electron-store-set", store, property, val),
   },
   reload: () => ipcRenderer.invoke("reload"),
+  repairSettings: () => ipcRenderer.invoke("repair-settings"),
+  resetAllSettings: () => ipcRenderer.invoke("reset-all-settings"),
   openConfigDir: () => ipcRenderer.invoke("open-config-dir"),
   openEventLogWindow: () => ipcRenderer.invoke("open-event-log-window"),
   pickSoundFile: () => ipcRenderer.invoke("pick-sound-file"),
@@ -19,14 +21,18 @@ contextBridge.exposeInMainWorld("electron", {
   restoreConfiguration: () => ipcRenderer.invoke("restore-configuration"),
   ts3: {
     move: (buttonKey: string) => ipcRenderer.invoke("ts3-move", buttonKey),
+    moveTenOne: (kind: string) => ipcRenderer.invoke("ts3-move-tenone", kind),
+    getTenOneStatus: () => ipcRenderer.invoke("ts3-tenone-status"),
+    moveUnit: (target: string, unitId: string, unitNickname: string) =>
+      ipcRenderer.invoke("ts3-move-unit", target, unitId, unitNickname),
     channelList: () => ipcRenderer.invoke("ts3-channellist"),
     getPendingCounts: () => ipcRenderer.invoke("ts3-pending-counts"),
     onPendingCountsUpdate: (
-      callback: (result: { counts: Record<string, number>; dispatcherPresent: Record<string, boolean> }) => void
+      callback: (result: { counts: Record<string, number>; dispatcherPresent: Record<string, boolean>; dispatcherCounts: Record<string, number>; dispatcherNames: Record<string, string[]> }) => void
     ) => {
       const listener = (
         _event: unknown,
-        result: { counts: Record<string, number>; dispatcherPresent: Record<string, boolean> }
+        result: { counts: Record<string, number>; dispatcherPresent: Record<string, boolean>; dispatcherCounts: Record<string, number>; dispatcherNames: Record<string, string[]> }
       ) => callback(result);
       ipcRenderer.on("ts3-pending-counts-push", listener);
       return () => {

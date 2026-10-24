@@ -1,9 +1,10 @@
 import * as React from "react";
-import { Box, Stack, Typography, Chip, Menu, MenuItem, Button, Tooltip, Divider, IconButton } from "@mui/material";
+import { Box, Badge, Stack, Typography, Chip, Menu, MenuItem, Button, Tooltip, Divider, IconButton } from "@mui/material";
 import VolumeUpIcon from "@mui/icons-material/VolumeUp";
 import VolumeOffIcon from "@mui/icons-material/VolumeOff";
 import DashboardCustomizeIcon from "@mui/icons-material/DashboardCustomize";
 import TimerButton from "./timerButton";
+import TenOneButton from "./tenOneButton";
 import useControllerData from "../hooks/useControllerData";
 import useStore from "../../shared/hooks/useStore";
 import { formatClockTime, formatClockDate, formatTimeZoneLabel } from "../utils/dateTimeFormat";
@@ -96,6 +97,7 @@ type Props = {
   onOpenEventLogSettings: () => void;
   onOpenSoundsSettings: () => void;
   onOpenUserGuide: () => void;
+  onOpenSetupGuide: () => void;
   editMode: boolean;
   onToggleEditMode: () => void;
   onResetLayout: () => void;
@@ -127,13 +129,22 @@ const TopBar = (props: Props) => {
     return () => clearInterval(interval);
   }, []);
 
+  const [dispatcherCounts, setDispatcherCounts] = React.useState<Record<string, number>>({});
+  const [dispatcherNames, setDispatcherNames] = React.useState<Record<string, string[]>>({});
   const wasFlashingRef = React.useRef<Record<string, boolean>>({});
   const pendingStateRef = React.useRef<Record<string, PendingState>>(
     Object.fromEntries(PENDING_KEYS.map((k) => [k, { count: 0, acknowledgedCount: 0 }]))
   );
 
   React.useEffect(() => {
-    const applyCounts = (counts: Record<string, number>, dispatcherPresent: Record<string, boolean>) => {
+    const applyCounts = (
+      counts: Record<string, number>,
+      dispatcherPresent: Record<string, boolean>,
+      dCounts: Record<string, number> = {},
+      dNames: Record<string, string[]> = {}
+    ) => {
+      setDispatcherCounts(dCounts);
+      setDispatcherNames(dNames);
       const newlyFlashingKeys = new Set<string>();
       const nextPendingState: Record<string, PendingState> = {};
 
@@ -181,11 +192,11 @@ const TopBar = (props: Props) => {
     // Also fetch once immediately on mount, so the buttons reflect current
     // state right away rather than waiting for the first main-process push.
     window.electron.ts3.getPendingCounts().then((result) => {
-      if (result.success) applyCounts(result.counts, result.dispatcherPresent);
+      if (result.success) applyCounts(result.counts, result.dispatcherPresent, result.dispatcherCounts, result.dispatcherNames);
     });
 
     const unsubscribe = window.electron.ts3.onPendingCountsUpdate((result) =>
-      applyCounts(result.counts, result.dispatcherPresent)
+      applyCounts(result.counts, result.dispatcherPresent, result.dispatcherCounts, result.dispatcherNames)
     );
     return unsubscribe;
   }, []);
@@ -248,17 +259,38 @@ const TopBar = (props: Props) => {
     const isPendingTracked = PENDING_KEYS.includes(buttonKey);
     const baseColor = isPendingTracked ? "#16a34a" : color;
     const activeColor = flashing ? "#dc2626" : baseColor;
+    const names = isPendingTracked ? dispatcherNames[buttonKey] ?? [] : [];
+    const hintText = [
+      flashing ? `${state.count} waiting \u2014 right-click to clear without joining` : "",
+      names.length > 0 ? `Dispatcher${names.length > 1 ? "s" : ""} in channel:\n${names.join("\n")}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n\n");
     return (
       <Tooltip
+        followCursor
         title={
-          !configured
-            ? "Set this channel in Configuration \u2192 TeamSpeak Settings"
-            : flashing
-            ? `${state.count} waiting \u2014 right-click to clear without joining`
-            : ""
+          !configured ? (
+            "Set this channel in Configuration \u2192 TeamSpeak Settings"
+          ) : hintText ? (
+            <Box sx={{ whiteSpace: "pre-line" }}>{hintText}</Box>
+          ) : (
+            ""
+          )
         }
       >
-        <span>
+        <Badge
+          component="span"
+          badgeContent={isPendingTracked ? dispatcherCounts[buttonKey] ?? 0 : 0}
+          sx={{
+            "& .MuiBadge-badge": {
+              backgroundColor: "#f59e0b",
+              color: "#1f1300",
+              fontWeight: "bold",
+              boxShadow: "0 0 0 2px rgba(0,0,0,0.35)",
+            },
+          }}
+        >
           <Button
             variant="contained"
             disabled={!configured}
@@ -286,7 +318,7 @@ const TopBar = (props: Props) => {
           >
             {label}
           </Button>
-        </span>
+        </Badge>
       </Tooltip>
     );
   };
@@ -440,6 +472,14 @@ const TopBar = (props: Props) => {
         >
           User Guide...
         </MenuItem>
+        <MenuItem
+          onClick={() => {
+            closeHelpMenu();
+            props.onOpenSetupGuide();
+          }}
+        >
+          Setup Guide...
+        </MenuItem>
       </Menu>
 
       <Box
@@ -449,13 +489,23 @@ const TopBar = (props: Props) => {
           py: 0.5,
           borderBottom: "1px solid",
           borderColor: "divider",
-          display: "grid",
-          gridTemplateColumns: "1fr auto 1fr",
+          // Normal windows: left | centred clock | right. Each side column is at least as
+          // wide as its content (so buttons are never squeezed) and otherwise they share
+          // the space equally, which keeps the clock centred whenever there's room.
+          // Very narrow windows: a wrapping flex row, so the button group drops to its own line.
+          display: "flex",
+          flexWrap: "wrap",
           alignItems: "center",
-          columnGap: 1,
+          columnGap: 2,
+          rowGap: 0.5,
+          "@media (min-width: 1100px)": {
+            display: "grid",
+            gridTemplateColumns: "minmax(max-content, 1fr) auto minmax(max-content, 1fr)",
+            columnGap: 1,
+          },
         }}
       >
-        <Stack direction="row" spacing={1} alignItems="center">
+        <Stack direction="row" spacing={1} alignItems="center" sx={{ flexShrink: 0 }}>
           <Typography variant="caption" sx={{ fontWeight: "bold", letterSpacing: 0.5, whiteSpace: "nowrap" }}>
             {onlineCount} UNIT{onlineCount === 1 ? "" : "S"} ONLINE
           </Typography>
@@ -477,7 +527,12 @@ const TopBar = (props: Props) => {
           </Tooltip>
         </Stack>
 
-        <Stack direction="row" spacing={1} alignItems="center" sx={{ justifySelf: "center" }}>
+        <Stack
+          direction="row"
+          spacing={1}
+          alignItems="center"
+          sx={{ justifySelf: "center", flexShrink: 0, mx: "auto", "@media (min-width: 1100px)": { mx: 0 } }}
+        >
           <Tooltip title={soundMuted ? "Unmute alert tones" : "Mute alert tones"}>
             <IconButton
               size="small"
@@ -522,8 +577,16 @@ const TopBar = (props: Props) => {
           alignItems="center"
           flexWrap="wrap"
           rowGap={1}
-          sx={{ justifySelf: "end", justifyContent: "flex-end" }}
+          sx={{
+            justifySelf: "end",
+            justifyContent: "flex-end",
+            marginLeft: "auto",
+            // Never let the buttons themselves shrink - wrap the whole group instead.
+            "& > *": { flexShrink: 0 },
+            "@media (min-width: 1100px)": { marginLeft: 0 },
+          }}
         >
+          <TenOneButton />
           {channelButton("RTO", "#2563eb", "rto")}
 
           <Divider orientation="vertical" flexItem sx={{ borderColor: "divider" }} />

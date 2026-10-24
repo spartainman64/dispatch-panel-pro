@@ -1,6 +1,7 @@
 import { Alert, Button } from "@mui/material";
 import * as React from "react";
 import useStore from "../../shared/hooks/useStore";
+import { resolveWebSocketUrl } from "../../shared/sonoranUrl";
 
 export interface Controller {
   cid: number;
@@ -67,7 +68,13 @@ export const SonoranWebSocketProvider = (props: React.PropsWithChildren) => {
 
   const connect = () => {
     console.log("Connecting to Sonoran Radio Plugin");
-    const webSocket = new WebSocket(settings.sonoranWebSocketUrl);
+    // A bad saved URL (e.g. something pasted by mistake) must never crash the UI:
+    // fall back to the default address instead.
+    const url = resolveWebSocketUrl(settings.sonoranWebSocketUrl);
+    if (url !== settings.sonoranWebSocketUrl) {
+      console.warn("Saved Sonoran WebSocket URL is invalid - using the default instead.");
+    }
+    const webSocket = new WebSocket(url);
     setWs(webSocket);
     setWsState(webSocket.readyState);
 

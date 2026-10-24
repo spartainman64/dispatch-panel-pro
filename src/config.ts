@@ -8,8 +8,8 @@ export { DashboardLayoutItem, WORKSPACE_PANEL_IDS, DEFAULT_DASHBOARD_LAYOUT } fr
 
 export const CONFIG_VERSION = "0.2.4";
 export const LOCATIONS_VERSION = "0.2.4";
-export const POSTALS_VERSION = "0.3.2";
-export const SETTINGS_VERSION = "1.7.1";
+export const POSTALS_VERSION = "0.4.0";
+export const SETTINGS_VERSION = "1.9.0";
 
 export type ConfigSchemaType = {
   config: ConfigType;
@@ -75,6 +75,8 @@ export type SettingsType = {
   dashboardLayout: DashboardLayoutItem[];
   /** Panel ids currently hidden from the workspace. */
   hiddenPanels: string[];
+  /** True once the first-run setup guide has been completed or skipped. */
+  setupGuideDismissed: boolean;
   /** One profile per patrol server, identified at runtime by matching rtoChannelId
    * against the currently-connected server's channel list. All values are raw
    * TeamSpeak channel IDs (stable even if a channel's display name changes,
@@ -99,6 +101,10 @@ export type Ts3ServerProfile = {
   blaineCounty911: string;
   blaineCounty311: string;
   priority911: string;
+  /** 10-1 (OOC) one-on-one channels for this server. */
+  tenOneAlphaChannelId?: string;
+  tenOneBravoChannelId?: string;
+  tenOneStaffChannelId?: string;
 };
 
 /** Common category values with built-in colors: POLICE, TACTICAL, FIRE/EMS, INTEROP, SERVICE.
@@ -179,6 +185,7 @@ export const DEFAULT_SETTINGS: SettingsType = {
   ignoredMessageSender: "911 Bot",
   dashboardLayout: DEFAULT_DASHBOARD_LAYOUT,
   hiddenPanels: [],
+  setupGuideDismissed: false,
   ts3ServerProfiles: [
     {
       label: "Server 1",
@@ -191,6 +198,9 @@ export const DEFAULT_SETTINGS: SettingsType = {
       blaineCounty911: "26127",
       blaineCounty311: "26128",
       priority911: "26132",
+      tenOneAlphaChannelId: "26121",
+      tenOneBravoChannelId: "26122",
+      tenOneStaffChannelId: "26123",
     },
     {
       label: "Server 2",
@@ -203,6 +213,9 @@ export const DEFAULT_SETTINGS: SettingsType = {
       blaineCounty911: "3195",
       blaineCounty311: "3196",
       priority911: "3197",
+      tenOneAlphaChannelId: "3190",
+      tenOneBravoChannelId: "3191",
+      tenOneStaffChannelId: "3192",
     },
     {
       label: "Server 3",

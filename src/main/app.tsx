@@ -5,6 +5,7 @@ import { ControllerDataProvider } from "./context/controllerDataContext";
 import { StoreContextProvider } from "../shared/context/storeContext";
 import ConfiguredApp from "./components/configuredApp";
 import EventLogWindow from "./components/eventLogWindow";
+import ErrorBoundary from "./components/errorBoundary";
 
 declare global {
   interface Window {
@@ -14,6 +15,8 @@ declare global {
         set: (store: string, key: string, val: any) => void;
       };
       reload: () => void;
+      repairSettings: () => Promise<void>;
+      resetAllSettings: () => Promise<void>;
       openConfigDir: () => void;
       openEventLogWindow: () => void;
       pickSoundFile: () => Promise<string | null>;
@@ -22,16 +25,34 @@ declare global {
       restoreConfiguration: () => Promise<{ success: boolean; message: string }>;
       ts3: {
         move: (buttonKey: string) => Promise<{ success: boolean; message: string; data: string[] }>;
+        moveTenOne: (kind: string) => Promise<{ success: boolean; message: string; data: string[] }>;
+        getTenOneStatus: () => Promise<{
+          success: boolean;
+          context: "rto" | "tenone" | "other";
+          inUse: { alpha: boolean; bravo: boolean; staff: boolean };
+          current: "alpha" | "bravo" | "staff" | null;
+          currentLabel: string;
+          members: { id: string; nickname: string; isSelf: boolean }[];
+        }>;
+        moveUnit: (
+          target: string,
+          unitId: string,
+          unitNickname: string
+        ) => Promise<{ success: boolean; message: string; data: string[] }>;
         channelList: () => Promise<{ success: boolean; message: string; data: string[] }>;
         getPendingCounts: () => Promise<{
           success: boolean;
           counts: Record<string, number>;
           dispatcherPresent: Record<string, boolean>;
+          dispatcherCounts: Record<string, number>;
+          dispatcherNames: Record<string, string[]>;
         }>;
         onPendingCountsUpdate: (
           callback: (result: {
             counts: Record<string, number>;
             dispatcherPresent: Record<string, boolean>;
+          dispatcherCounts: Record<string, number>;
+          dispatcherNames: Record<string, string[]>;
           }) => void
         ) => () => void;
         getCallerContext: () => Promise<{
@@ -65,6 +86,7 @@ const isEventLogOnly = new URLSearchParams(window.location.search).get("view") =
 
 const App = () => {
   return (
+    <ErrorBoundary>
     <StoreContextProvider>
       <SonoranWebSocketProvider>
         <ControllerDataProvider>
@@ -72,6 +94,7 @@ const App = () => {
         </ControllerDataProvider>
       </SonoranWebSocketProvider>
     </StoreContextProvider>
+    </ErrorBoundary>
   );
 };
 

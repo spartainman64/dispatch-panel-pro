@@ -254,6 +254,13 @@ class TS3ClientQuery {
       matchingProfile = profiles.find((p) => p.rtoChannelId === myChannelId);
     }
 
+    // 10-1 channels may live outside the patrol group, so also match by them.
+    if (!matchingProfile && myChannelId) {
+      matchingProfile = profiles.find((p) =>
+        [p.tenOneAlphaChannelId, p.tenOneBravoChannelId, p.tenOneStaffChannelId].includes(myChannelId)
+      );
+    }
+
     if (!matchingProfile) return { profile: null, myChannelId };
     return { profile: matchingProfile, myChannelId };
   }
@@ -287,6 +294,151 @@ class TS3ClientQuery {
     }
 
     return this.moveToChannel(targetId);
+  }
+
+  /**
+   * Works out the Alpha / Bravo / Staff 10-1 (OOC) channel ids for a profile:
+   * the IDs set in TeamSpeak Settings first, otherwise found by channel NAME
+   * (e.g. "10-1 Channel 2A (OOC)", "Staff 10-1") using the server number from
+   * the profile label ("Server 2" -> 2).
+   */
+  private tenOneIds(
+    profile: Ts3ServerProfile,
+    channels: Ts3Channel[]
+  ): { alpha?: string; bravo?: string; staff?: string } {
+    const serverNumber = profile.label.match(/\d+/)?.[0];
+    const byName = (kind: "alpha" | "bravo" | "staff"): string | undefined => {
+      if (kind === "staff") {
+        const staff = channels.filter((c) => /staff/i.test(c.name) && /10-?1/.test(c.name));
+        if (!serverNumber) return staff[0]?.id;
+        return (
+          staff.find((c) => new RegExp(`(?:^|[^0-9])${serverNumber}(?![0-9])`).test(c.name)) ?? staff[0]
+        )?.id;
+      }
+      if (!serverNumber) return undefined;
+      const letter = kind === "alpha" ? "A" : "B";
+      const re = new RegExp(`10-?1.*?(?:^|[^0-9])${serverNumber}\\s*${letter}(?![A-Za-z0-9])`, "i");
+      return channels.find((c) => re.test(c.name))?.id;
+    };
+    return {
+      alpha: profile.tenOneAlphaChannelId || byName("alpha"),
+      bravo: profile.tenOneBravoChannelId || byName("bravo"),
+      staff: profile.tenOneStaffChannelId || byName("staff"),
+    };
+  }
+
+  /** Moves you into one of your server's 10-1 (OOC) channels. */
+  async moveToTenOne(kind: "alpha" | "bravo" | "staff", profiles: Ts3ServerProfile[]): Promise<CommandResult> {
+    const list = await this.listChannels();
+    if (!list.success) return list;
+    const channels = parseChannelList(list.data);
+
+    const { profile, myChannelId } = await this.resolveMyProfile(channels, profiles);
+    if (!profile) {
+      return {
+        success: false,
+        message: `Could not determine which patrol server you're in (detected channel id: ${myChannelId ?? "none"})`,
+        data: [],
+      };
+    }
+    const targetId = this.tenOneIds(profile, channels)[kind];
+    if (!targetId) {
+      return { success: false, message: `No matching 10-1 channel found for ${profile.label} (${kind}).`, data: [] };
+    }
+    return this.moveToChannel(targetId);
+  }
+
+  /**
+   * Status used by the 10-1 UI: which of this server's 10-1 channels have
+   * people in them, which one (if any) you're in, and who is in it.
+   */
+  async getTenOneStatus(profiles: Ts3ServerProfile[]): Promise<{
+    context: "rto" | "tenone" | "other";
+    inUse: { alpha: boolean; bravo: boolean; staff: boolean };
+    current: "alpha" | "bravo" | "staff" | null;
+    currentLabel: string;
+    members: { id: string; nickname: string; isSelf: boolean }[];
+  }> {
+    const empty = {
+      context: "other" as const,
+      inUse: { alpha: false, bravo: false, staff: false },
+      current: null,
+      currentLabel: "",
+      members: [],
+    };
+    const list = await this.listChannels();
+    if (!list.success) return empty;
+    const channels = parseChannelList(list.data);
+    const { profile, myChannelId } = await this.resolveMyProfile(channels, profiles);
+    if (!profile) return empty;
+
+    const clientListResult = await this.send("clientlist");
+    const clients = clientListResult.success ? parseClientList(clientListResult.data) : [];
+    const ids = this.tenOneIds(profile, channels);
+    const ownId = await this.getOwnClientId();
+
+    const inUse = {
+      alpha: !!ids.alpha && clients.some((c) => c.channelId === ids.alpha),
+      bravo: !!ids.bravo && clients.some((c) => c.channelId === ids.bravo),
+      staff: !!ids.staff && clients.some((c) => c.channelId === ids.staff),
+    };
+
+    const labels = { alpha: "10-1 Alpha (A)", bravo: "10-1 Bravo (B)", staff: "Staff 10-1" } as const;
+    let current: "alpha" | "bravo" | "staff" | null = null;
+    for (const kind of ["alpha", "bravo", "staff"] as const) {
+      if (ids[kind] && ids[kind] === myChannelId) current = kind;
+    }
+
+    if (current) {
+      const members = clients
+        .filter((c) => c.channelId === myChannelId)
+        .map((c) => ({ id: c.id, nickname: c.nickname, isSelf: c.id === ownId }));
+      return { context: "tenone", inUse, current, currentLabel: labels[current], members };
+    }
+
+    const context = profile.rtoChannelId && profile.rtoChannelId === myChannelId ? "rto" : "other";
+    return { context, inUse, current: null, currentLabel: "", members: [] };
+  }
+
+  /**
+   * Moves ANOTHER client to a 10-1 channel or back to RTO. The unit is
+   * identified by TeamSpeak client id when it matches, otherwise by nickname.
+   */
+  async moveUnitTo(
+    target: "alpha" | "bravo" | "staff" | "rto",
+    unitId: string,
+    unitNickname: string,
+    profiles: Ts3ServerProfile[]
+  ): Promise<CommandResult> {
+    const list = await this.listChannels();
+    if (!list.success) return list;
+    const channels = parseChannelList(list.data);
+    const { profile, myChannelId } = await this.resolveMyProfile(channels, profiles);
+    if (!profile) {
+      return {
+        success: false,
+        message: `Could not determine which patrol server you're in (detected channel id: ${myChannelId ?? "none"})`,
+        data: [],
+      };
+    }
+    const channelId = target === "rto" ? profile.rtoChannelId : this.tenOneIds(profile, channels)[target];
+    if (!channelId) {
+      return { success: false, message: `No channel configured for that option on ${profile.label}.`, data: [] };
+    }
+
+    const clientListResult = await this.send("clientlist");
+    if (!clientListResult.success) return clientListResult;
+    const clients = parseClientList(clientListResult.data);
+    const sameName = clients.filter((c) => c.nickname === unitNickname);
+    const unit =
+      sameName.find((c) => c.id === unitId) ??
+      sameName.find((c) => c.channelId === myChannelId) ??
+      sameName[0] ??
+      clients.find((c) => c.id === unitId);
+    if (!unit) {
+      return { success: false, message: `Could not find "${unitNickname}" in TeamSpeak.`, data: [] };
+    }
+    return this.send(`clientmove cid=${channelId} clid=${unit.id}`);
   }
 
   /**
@@ -457,7 +609,12 @@ class TS3ClientQuery {
    */
   async getPendingCounts(
     profiles: Ts3ServerProfile[]
-  ): Promise<{ counts: Record<string, number>; dispatcherPresent: Record<string, boolean> }> {
+  ): Promise<{
+    counts: Record<string, number>;
+    dispatcherPresent: Record<string, boolean>;
+    dispatcherCounts: Record<string, number>;
+    dispatcherNames: Record<string, string[]>;
+  }> {
     const keys: Array<keyof Omit<Ts3ServerProfile, "label" | "rtoChannelId" | "groupChannelId">> = [
       "losSantos911",
       "losSantos311",
@@ -468,15 +625,19 @@ class TS3ClientQuery {
 
     const counts: Record<string, number> = {};
     const dispatcherPresent: Record<string, boolean> = {};
+    const dispatcherCounts: Record<string, number> = {};
+    const dispatcherNames: Record<string, string[]> = {};
     for (const key of keys) {
       counts[key] = 0;
       dispatcherPresent[key] = false;
+      dispatcherCounts[key] = 0;
+      dispatcherNames[key] = [];
     }
 
     const clientListResult = await this.send("clientlist");
     if (!clientListResult.success) {
       console.error("[TS3] clientlist command failed:", clientListResult.message);
-      return { counts, dispatcherPresent };
+      return { counts, dispatcherPresent, dispatcherCounts, dispatcherNames };
     }
 
     const clients = parseClientList(clientListResult.data);
@@ -493,10 +654,14 @@ class TS3ClientQuery {
           (c) => isDispatcherName(c.nickname) && c.id !== ownClientId
         );
         if (otherDispatcher) dispatcherPresent[key] = true;
+        // Total dispatchers in the channel (including the local user) for the button badge.
+        const dispatchersHere = inChannel.filter((c) => isDispatcherName(c.nickname));
+        dispatcherCounts[key] += dispatchersHere.length;
+        dispatcherNames[key].push(...dispatchersHere.map((c) => c.nickname));
       }
     }
 
-    return { counts, dispatcherPresent };
+    return { counts, dispatcherPresent, dispatcherCounts, dispatcherNames };
   }
 
   disconnect() {
