@@ -31,6 +31,14 @@ type CommandResult = {
   data: string[];
 };
 
+type TenOneStatus = {
+  context: "rto" | "tenone" | "other";
+  inUse: { alpha: boolean; bravo: boolean; staff: boolean };
+  current: "alpha" | "bravo" | "staff" | null;
+  currentLabel: string;
+  members: { id: string; nickname: string; isSelf: boolean }[];
+};
+
 class TS3ClientQuery {
   private socket: net.Socket | null = null;
   private buffer = "";
@@ -352,15 +360,9 @@ class TS3ClientQuery {
    * Status used by the 10-1 UI: which of this server's 10-1 channels have
    * people in them, which one (if any) you're in, and who is in it.
    */
-  async getTenOneStatus(profiles: Ts3ServerProfile[]): Promise<{
-    context: "rto" | "tenone" | "other";
-    inUse: { alpha: boolean; bravo: boolean; staff: boolean };
-    current: "alpha" | "bravo" | "staff" | null;
-    currentLabel: string;
-    members: { id: string; nickname: string; isSelf: boolean }[];
-  }> {
-    const empty = {
-      context: "other" as const,
+  async getTenOneStatus(profiles: Ts3ServerProfile[]): Promise<TenOneStatus> {
+    const empty: TenOneStatus = {
+      context: "other",
       inUse: { alpha: false, bravo: false, staff: false },
       current: null,
       currentLabel: "",
