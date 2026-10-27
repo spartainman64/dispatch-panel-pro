@@ -98,6 +98,7 @@ type Props = {
   onOpenSoundsSettings: () => void;
   onOpenUserGuide: () => void;
   onOpenSetupGuide: () => void;
+  onOpenGuideCards: () => void;
   editMode: boolean;
   onToggleEditMode: () => void;
   onResetLayout: () => void;
@@ -305,6 +306,7 @@ const TopBar = (props: Props) => {
               fontWeight: "bold",
               fontSize: 13,
               px: 2,
+              "@media (min-width: 1040px) and (max-width: 1339px)": { px: 1.25 },
               py: 0.75,
               minWidth: 0,
               animation: flashing ? "pendingFlash 1s infinite" : "none",
@@ -489,49 +491,83 @@ const TopBar = (props: Props) => {
           py: 0.5,
           borderBottom: "1px solid",
           borderColor: "divider",
-          // Normal windows: left | centred clock | right. Each side column is at least as
-          // wide as its content (so buttons are never squeezed) and otherwise they share
-          // the space equally, which keeps the clock centred whenever there's room.
-          // Very narrow windows: a wrapping flex row, so the button group drops to its own line.
-          display: "flex",
-          flexWrap: "wrap",
+          // Always a grid with named areas, so every window size has a predictable layout:
+          //  - Wide windows: left | clock (centred) | buttons, all on one row.
+          //  - Anything narrower: units + Guide Cards and the clock on the first row, and the
+          //    full-size button group on its own second row, right-aligned. Nothing is squeezed.
+          display: "grid",
+          gridTemplateColumns: "minmax(0, 1fr) auto",
+          gridTemplateAreas: '"left clock" "right right"',
           alignItems: "center",
           columnGap: 2,
           rowGap: 0.5,
-          "@media (min-width: 1100px)": {
-            display: "grid",
+          // One row from 1040px up (compact between 1040 and 1339px, full size above).
+          "@media (min-width: 1040px)": {
             gridTemplateColumns: "minmax(max-content, 1fr) auto minmax(max-content, 1fr)",
+            gridTemplateAreas: '"left clock right"',
             columnGap: 1,
           },
         }}
       >
-        <Stack direction="row" spacing={1} alignItems="center" sx={{ flexShrink: 0 }}>
-          <Typography variant="caption" sx={{ fontWeight: "bold", letterSpacing: 0.5, whiteSpace: "nowrap" }}>
-            {onlineCount} UNIT{onlineCount === 1 ? "" : "S"} ONLINE
-          </Typography>
-          <Tooltip title={props.editMode ? "Done editing layout" : "Edit layout"}>
-            <IconButton
-              size="small"
-              onClick={props.onToggleEditMode}
+        <Stack
+          direction="row"
+          alignItems="center"
+          sx={{ gridArea: "left", minWidth: 0 }}
+        >
+          <Stack direction="row" spacing={1} alignItems="center" sx={{ flexShrink: 0 }}>
+            <Typography variant="caption" sx={{ fontWeight: "bold", letterSpacing: 0.5, whiteSpace: "nowrap" }}>
+              {onlineCount} UNIT{onlineCount === 1 ? "" : "S"} ONLINE
+            </Typography>
+            <Tooltip title={props.editMode ? "Done editing layout" : "Edit layout"}>
+              <IconButton
+                size="small"
+                onClick={props.onToggleEditMode}
+                sx={{
+                  color: props.editMode ? "#fff" : "text.secondary",
+                  backgroundColor: props.editMode ? "warning.main" : "transparent",
+                  "&:hover": {
+                    backgroundColor: props.editMode ? "warning.main" : "action.hover",
+                    filter: props.editMode ? "brightness(1.1)" : "none",
+                  },
+                }}
+              >
+                <DashboardCustomizeIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
+          </Stack>
+          {/* The button takes the space between the units indicator and the clock and sits in the middle of it. */}
+          <Box sx={{ flex: 1, display: "flex", justifyContent: "center", px: 2 }}>
+            <Button
+              variant="contained"
+              onClick={props.onOpenGuideCards}
               sx={{
-                color: props.editMode ? "#fff" : "text.secondary",
-                backgroundColor: props.editMode ? "warning.main" : "transparent",
-                "&:hover": {
-                  backgroundColor: props.editMode ? "warning.main" : "action.hover",
-                  filter: props.editMode ? "brightness(1.1)" : "none",
-                },
+                backgroundColor: "#2563eb",
+                color: "#fff",
+                fontWeight: "bold",
+                fontSize: 13,
+                px: 4,
+                py: 0.75,
+                minWidth: 190,
+                "@media (min-width: 1040px) and (max-width: 1339px)": { px: 1.5, minWidth: 120, fontSize: 12 },
+                whiteSpace: "nowrap",
+                "&:hover": { backgroundColor: "#2563eb", filter: "brightness(1.1)" },
               }}
             >
-              <DashboardCustomizeIcon fontSize="small" />
-            </IconButton>
-          </Tooltip>
+              Guide Cards
+            </Button>
+          </Box>
         </Stack>
 
         <Stack
           direction="row"
           spacing={1}
           alignItems="center"
-          sx={{ justifySelf: "center", flexShrink: 0, mx: "auto", "@media (min-width: 1100px)": { mx: 0 } }}
+          sx={{
+            gridArea: "clock",
+            justifySelf: "end",
+            flexShrink: 0,
+            "@media (min-width: 1040px)": { justifySelf: "center" },
+          }}
         >
           <Tooltip title={soundMuted ? "Unmute alert tones" : "Mute alert tones"}>
             <IconButton
@@ -553,6 +589,7 @@ const TopBar = (props: Props) => {
               py: 0.5,
               textAlign: "center",
               minWidth: 160,
+              "@media (min-width: 1040px) and (max-width: 1339px)": { px: 1.5, minWidth: 110 },
             }}
           >
             {settings.showTimeZone && tzStr && (
@@ -560,7 +597,15 @@ const TopBar = (props: Props) => {
                 {tzStr}
               </Typography>
             )}
-            <Typography sx={{ fontFamily: "monospace", fontSize: 22, fontWeight: "bold", lineHeight: 1.2 }}>
+            <Typography
+              sx={{
+                fontFamily: "monospace",
+                fontSize: 22,
+                fontWeight: "bold",
+                lineHeight: 1.2,
+                "@media (min-width: 1040px) and (max-width: 1339px)": { fontSize: 18 },
+              }}
+            >
               {timeStr}
             </Typography>
             {settings.showDate && (
@@ -573,17 +618,17 @@ const TopBar = (props: Props) => {
 
         <Stack
           direction="row"
-          spacing={2}
           alignItems="center"
           flexWrap="wrap"
           rowGap={1}
+          columnGap={2}
           sx={{
+            gridArea: "right",
+            "@media (min-width: 1040px) and (max-width: 1339px)": { columnGap: 1 },
             justifySelf: "end",
             justifyContent: "flex-end",
-            marginLeft: "auto",
             // Never let the buttons themselves shrink - wrap the whole group instead.
             "& > *": { flexShrink: 0 },
-            "@media (min-width: 1100px)": { marginLeft: 0 },
           }}
         >
           <TenOneButton />

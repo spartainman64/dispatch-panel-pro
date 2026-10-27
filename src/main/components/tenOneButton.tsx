@@ -48,6 +48,7 @@ const TenOneButton = () => {
           fontWeight: "bold",
           fontSize: 13,
           px: 2,
+          "@media (min-width: 1040px) and (max-width: 1339px)": { px: 1.25 },
           py: 0.75,
           minWidth: 0,
           "&:hover": { backgroundColor: "#6b7280", filter: "brightness(1.1)" },

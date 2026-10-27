@@ -10,6 +10,7 @@ import EventLogSettingsDialog from "./eventLogSettingsDialog";
 import SoundsSettingsDialog from "./soundsSettingsDialog";
 import UserGuideDialog from "./userGuideDialog";
 import SetupGuideDialog from "./setupGuideDialog";
+import GuideCardsDialog from "./guideCardsDialog";
 import useStore from "../../shared/hooks/useStore";
 import { DEFAULT_DASHBOARD_LAYOUT } from "../../shared/dashboardLayout";
 import { Box } from "@mui/material";
@@ -24,6 +25,7 @@ const ConfiguredApp = () => {
   const [soundsSettingsOpen, setSoundsSettingsOpen] = React.useState(false);
   const [userGuideOpen, setUserGuideOpen] = React.useState(false);
   const [setupGuideOpen, setSetupGuideOpen] = React.useState(false);
+  const [guideCardsOpen, setGuideCardsOpen] = React.useState(false);
   const [editMode, setEditMode] = React.useState(false);
 
   // First launch: show the setup guide automatically until it's been completed or skipped.
@@ -50,6 +52,7 @@ const ConfiguredApp = () => {
           onOpenSoundsSettings={() => setSoundsSettingsOpen(true)}
           onOpenUserGuide={() => setUserGuideOpen(true)}
           onOpenSetupGuide={() => setSetupGuideOpen(true)}
+          onOpenGuideCards={() => setGuideCardsOpen(true)}
           editMode={editMode}
           onToggleEditMode={() => setEditMode((prev) => !prev)}
           onResetLayout={onResetLayout}
@@ -66,6 +69,7 @@ const ConfiguredApp = () => {
       <SoundsSettingsDialog open={soundsSettingsOpen} onClose={() => setSoundsSettingsOpen(false)} />
       <UserGuideDialog open={userGuideOpen} onClose={() => setUserGuideOpen(false)} />
       <SetupGuideDialog open={setupGuideOpen} onClose={() => setSetupGuideOpen(false)} />
+      <GuideCardsDialog open={guideCardsOpen} onClose={() => setGuideCardsOpen(false)} />
       <MessagePopup />
     </Box>
   );
